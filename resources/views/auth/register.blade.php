@@ -1,52 +1,32 @@
-<x-guest-layout>
-    <form method="POST" action="{{ route('register') }}">
-        @csrf
-
-        <!-- Name -->
-        <div>
-            <x-input-label for="name" :value="__('Name')" />
-            <x-text-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" required autofocus autocomplete="name" />
-            <x-input-error :messages="$errors->get('name')" class="mt-2" />
-        </div>
-
-        <!-- Email Address -->
-        <div class="mt-4">
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autocomplete="username" />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
-        </div>
-
-        <!-- Password -->
-        <div class="mt-4">
-            <x-input-label for="password" :value="__('Password')" />
-
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="new-password" />
-
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
-        </div>
-
-        <!-- Confirm Password -->
-        <div class="mt-4">
-            <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
-
-            <x-text-input id="password_confirmation" class="block mt-1 w-full"
-                            type="password"
-                            name="password_confirmation" required autocomplete="new-password" />
-
-            <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
-        </div>
-
-        <div class="flex items-center justify-end mt-4">
-            <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('login') }}">
-                {{ __('Already registered?') }}
-            </a>
-
-            <x-primary-button class="ms-4">
-                {{ __('Register') }}
-            </x-primary-button>
-        </div>
-    </form>
-</x-guest-layout>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Register · Dormly</title>
+    @include('partials.styles')
+</head>
+<body class="auth-bg d-flex align-items-center py-4">
+<div class="container" style="max-width:560px">
+    <div class="text-center mb-4"><div class="auth-brand"><i class="bi bi-house-heart-fill me-2"></i>Dormly</div><div class="text-muted">Create your tenant account to view your room and bills</div></div>
+    <div class="card"><div class="card-body p-4">
+        @if (session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
+        @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
+        <form method="POST" action="{{ route('register') }}">@csrf
+            <div class="row g-3">
+                <div class="col-md-6"><label class="form-label">First name</label><input name="first_name" class="form-control" value="{{ old('first_name') }}" required autofocus></div>
+                <div class="col-md-6"><label class="form-label">Last name</label><input name="last_name" class="form-control" value="{{ old('last_name') }}" required></div>
+                <div class="col-12"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ old('email') }}" required></div>
+                <div class="col-md-6"><label class="form-label">Student no. <small class="text-muted">(if you have one)</small></label><input name="student_no" class="form-control" value="{{ old('student_no') }}"></div>
+                <div class="col-md-6"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ old('phone') }}"></div>
+                <div class="col-md-6"><label class="form-label">Password</label><input type="password" name="password" class="form-control" minlength="8" required></div>
+                <div class="col-md-6"><label class="form-label">Confirm password</label><input type="password" name="password_confirmation" class="form-control" required></div>
+            </div>
+            <p class="small text-muted mt-3 mb-3">Already registered by the dorm office? Use the same email (and student number) to link your account to your room.</p>
+            <button class="btn btn-primary w-100 py-2">Create account</button>
+        </form>
+        <hr>
+        <div class="text-center">Already have an account? <a href="{{ route('login') }}" class="fw-semibold">Sign in</a></div>
+    </div></div>
+</div>
+</body>
+</html>
