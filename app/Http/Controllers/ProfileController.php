@@ -2,59 +2,97 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\ProfileUpdateRequest;
-use Illuminate\Http\RedirectResponse;
+use App\Services\AuditLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Redirect;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
+/** Every user can edit their own profile and password. */
 class ProfileController extends Controller
 {
-    /**
-     * Display the user's profile form.
-     */
-    public function edit(Request $request): View
+    public function edit()
     {
-        return view('profile.edit', [
-            'user' => $request->user(),
-        ]);
+        return view('profile.edit', ['user' => auth()->user()]);
     }
 
-    /**
-     * Update the user's profile information.
-     */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(Request $request, AuditLogger $audit)
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $tenant = $user->isTenant() ? $user->tenant : null;
+        $rules = [
+            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'birthdate' => ['nullable', 'date', 'before_or_equal:today'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'current_password' => ['nullable', 'required_with:password'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+        ];
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($tenant !== null) {
+            $rules += [
+                'first_name' => ['required', 'string', 'max:100'],
+                'last_name' => ['required', 'string', 'max:100'],
+                'student_no' => ['nullable', 'string', 'max:30', Rule::unique('tenants', 'student_no')->ignore($tenant->id)],
+                'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id), Rule::unique('tenants', 'email')->ignore($tenant->id)],
+                'guardian_name' => ['nullable', 'string', 'max:255'],
+                'guardian_phone' => ['nullable', 'string', 'max:30'],
+                'profile_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+                'remove_profile_image' => ['sometimes', 'boolean'],
+            ];
+        } else {
+            $rules += [
+                'name' => ['required', 'string', 'max:255'],
+                'employee_id' => ['nullable', 'string', 'max:50', Rule::unique('users', 'employee_id')->ignore($user->id)],
+            ];
         }
 
-        $request->user()->save();
+        $data = $request->validate($rules);
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
-    }
+        if (! empty($data['password'])) {
+            if (! Hash::check($data['current_password'], $user->password)) {
+                return back()->withErrors(['current_password' => 'Current password is incorrect.']);
+            }
+            $user->password = $data['password'];
+        }
+        if ($tenant !== null) {
+            $image = $data['profile_image'] ?? null;
+            $removeImage = (bool) ($data['remove_profile_image'] ?? false);
+            $oldImagePath = $tenant->profile_image_path;
+            $tenant->fill([
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'student_no' => $data['student_no'] ?? null,
+                'email' => $data['email'],
+                'phone' => $data['phone'] ?? null,
+                'birthdate' => $data['birthdate'] ?? null,
+                'guardian_name' => $data['guardian_name'] ?? null,
+                'guardian_phone' => $data['guardian_phone'] ?? null,
+                'address' => $data['address'] ?? null,
+            ]);
 
-    /**
-     * Delete the user's account.
-     */
-    public function destroy(Request $request): RedirectResponse
-    {
-        $request->validateWithBag('userDeletion', [
-            'password' => ['required', 'current_password'],
-        ]);
+            if ($image !== null) {
+                $tenant->profile_image_path = $image->store('tenant-profiles', 'public');
+            } elseif ($removeImage) {
+                $tenant->profile_image_path = null;
+            }
+            $tenant->save();
 
-        $user = $request->user();
+            if (($image !== null || $removeImage) && $oldImagePath !== null) {
+                Storage::disk('public')->delete($oldImagePath);
+            }
 
-        Auth::logout();
+            $data['name'] = trim($tenant->first_name . ' ' . $tenant->last_name);
+        } else {
+            $user->fill(collect($data)->only(['name', 'email', 'phone', 'birthdate', 'employee_id', 'address'])->all());
+        }
 
-        $user->delete();
+        $user->email = $data['email'];
+        $user->phone = $data['phone'] ?? null;
+        $user->name = $data['name'];
+        $user->save();
+        $audit->record('profile.updated', 'Profile updated', $user);
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return Redirect::to('/');
+        return back()->with('success', 'Profile updated.');
     }
 }
